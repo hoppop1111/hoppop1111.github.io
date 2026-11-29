@@ -6,6 +6,7 @@ import { portfolioData } from "@/data/portfolioData";
 import { useLocale } from "@/lib/locale";
 import { strings } from "@/lib/strings";
 import { openResume } from "@/lib/resume";
+import { openDoom } from "@/lib/doom";
 import { scrollToHash, setScrollLocked } from "@/components/SmoothScroll";
 
 const LINKS = [
@@ -40,6 +41,11 @@ export function Navbar() {
   function showResume() {
     setOpen(false);
     openResume();
+  }
+
+  function playDoom() {
+    setOpen(false);
+    openDoom();
   }
 
   return (
@@ -80,12 +86,20 @@ export function Navbar() {
         </div>
       </header>
       {/* outside the header: its backdrop-filter would make it the containing block for this fixed overlay */}
-      <AnimatePresence>{open && <MenuOverlay onGo={go} onResume={showResume} />}</AnimatePresence>
+      <AnimatePresence>{open && <MenuOverlay onGo={go} onResume={showResume} onDoom={playDoom} />}</AnimatePresence>
     </>
   );
 }
 
-function MenuOverlay({ onGo, onResume }: { onGo: (e: React.MouseEvent, hash: string) => void; onResume: () => void }) {
+function MenuOverlay({
+  onGo,
+  onResume,
+  onDoom,
+}: {
+  onGo: (e: React.MouseEvent, hash: string) => void;
+  onResume: () => void;
+  onDoom: () => void;
+}) {
   const { t } = useLocale();
   const { profile } = portfolioData;
   const email = profile.contacts.find((c) => c.kind === "email");
@@ -124,6 +138,20 @@ function MenuOverlay({ onGo, onResume }: { onGo: (e: React.MouseEvent, hash: str
             <span className="font-mono text-xs text-muted group-hover:text-fg">{String(i + 1).padStart(2, "0")}</span>
           </a>
         ))}
+        <button
+          onClick={onDoom}
+          className="group flex w-full items-baseline justify-between border-b border-line py-5 text-left transition-all hover:pl-3"
+        >
+          <span className="block overflow-hidden">
+            <motion.span
+              variants={{ hidden: { y: "105%" }, show: { y: "0%", transition: { duration: 0.8, ease: EASE } } }}
+              className="display block text-5xl tracking-tight sm:text-7xl"
+            >
+              {t(strings.playDoom)}
+            </motion.span>
+          </span>
+          <span className="font-mono text-xs text-muted group-hover:text-fg">▶</span>
+        </button>
       </motion.nav>
 
       <motion.div

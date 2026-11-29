@@ -12,6 +12,8 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // Prebuilt DOOM engine (emscripten output), not our code.
+    "public/doom/**",
   ]),
 ]);
 

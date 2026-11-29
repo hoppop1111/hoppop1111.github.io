@@ -11,6 +11,13 @@ export const strings = {
   closeMenu: { th: "ปิดเมนู", en: "Close menu" },
   switchLanguage: { th: "เปลี่ยนภาษา", en: "Switch language" },
   backToTop: { th: "กลับด้านบน", en: "Back to top" },
+  playDoom: { th: "เล่น DOOM", en: "Play DOOM" },
+  closeDoom: { th: "ออกจากเกม", en: "Quit game" },
+  doomControls: {
+    th: "WASD เดิน · ← → หัน · เมาส์เล็ง · Space ยิง · E เปิดประตู · Shift วิ่ง · Esc ปล่อยเมาส์ / เมนูเกม",
+    en: "WASD move · ← → turn · Mouse aim · Space fire · E use · Shift run · Esc free mouse / game menu",
+  },
+  doomKeyboard: { th: "ต้องใช้คีย์บอร์ดในการเล่น", en: "A keyboard is needed to play" },
 
   heroLines: [
     { th: "ดูแลระบบ", en: "Fixing systems," },
