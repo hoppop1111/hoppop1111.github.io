@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { useLocale } from "@/lib/locale";
 import { strings } from "@/lib/strings";
-import { DOOM_EVENT } from "@/lib/doom";
+import { DOOM_EVENT, setDoomPlaying } from "@/lib/doom";
 import { setScrollLocked } from "@/components/SmoothScroll";
 
 /**
@@ -25,7 +25,10 @@ export function DoomView() {
   }, []);
 
   // Escape belongs to the game (its own menu), so only the button closes this.
-  useEffect(() => setScrollLocked(open), [open]);
+  useEffect(() => {
+    setScrollLocked(open);
+    setDoomPlaying(open);
+  }, [open]);
 
   return (
     <AnimatePresence>

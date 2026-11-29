@@ -8,7 +8,10 @@
       DOOM (shareware episode) running in the browser.
       Engine: Chocolate Doom compiled to WebAssembly by cloudflare/doom-wasm
       (GPL-2.0, source: https://github.com/cloudflare/doom-wasm), taken from the
-      npm package @nicejsisverycool/tizendoom@0.1.6.
+      npm package @nicejsisverycool/tizendoom@0.1.6, then patched by
+      scripts/patch-doom-wasm.mjs: its SAFE_HEAP debug checks are removed (faster)
+      and the OPL chip probe, which hangs in this single-threaded build, is skipped
+      so the music (OPL/AdLib synth) can play.
       doom1.wad: the freely redistributable DOOM v1.9 shareware IWAD by id Software
       (md5 f0cefca49926d00903cf57551d901abe), unmodified.
     -->
@@ -50,7 +53,7 @@
         onRuntimeInitialized: function () {
           loading.remove();
           canvas.focus();
-          callMain(["-iwad", "doom1.wad", "-window", "-nogui", "-nomusic", "-config", "default.cfg"]);
+          callMain(["-iwad", "doom1.wad", "-window", "-nogui", "-config", "default.cfg"]);
         },
         print: function (t) { console.log(t); },
         printErr: function (t) { console.warn(t); },

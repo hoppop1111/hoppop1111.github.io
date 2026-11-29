@@ -2,6 +2,7 @@
 
 import { useEffect, useRef } from "react";
 import * as THREE from "three";
+import { isDoomPlaying } from "@/lib/doom";
 
 // A noise-warped sphere rendered into a tiny off-screen image, then redrawn
 // full size as a grid of white squares with a 4x4 Bayer ordered dither: the
@@ -271,7 +272,8 @@ export default function Scene() {
       frame = requestAnimationFrame(tick);
       timer.update(timestamp);
       const dt = Math.min(timer.getDelta(), 0.05);
-      if (!visible || document.hidden) return;
+      // hidden behind DOOM: leave the main thread to the game
+      if (!visible || document.hidden || isDoomPlaying()) return;
       if (!still) time += dt;
       tilt.x = THREE.MathUtils.damp(tilt.x, pointer.y * 0.4, 3, dt);
       tilt.y = THREE.MathUtils.damp(tilt.y, pointer.x * 0.6, 3, dt);
