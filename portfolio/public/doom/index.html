@@ -53,6 +53,12 @@
         font: 700 12px/1 ui-monospace, monospace; letter-spacing: .08em; border-radius: 50%; padding: 0; touch-action: none;
       }
       #touch button.on { background: rgba(255,255,255,.3); }
+      /* right side: drag to look around (buttons sit on top of it) */
+      #look { position: absolute; top: 0; bottom: 0; right: 0; left: 42%; }
+      #look-hint {
+        position: absolute; left: 50%; top: 58%; transform: translateX(-50%); white-space: nowrap; pointer-events: none;
+        color: rgba(255,255,255,.55); font: 700 12px/1 ui-monospace, monospace; letter-spacing: .12em; transition: opacity .6s;
+      }
       #stick {
         position: absolute; left: max(16px, env(safe-area-inset-left)); bottom: max(16px, env(safe-area-inset-bottom));
         width: 140px; height: 140px; border-radius: 50%; border: 2px solid rgba(255,255,255,.3); background: rgba(255,255,255,.05);
@@ -73,6 +79,7 @@
     <div id="status">Loading DOOM…</div>
     <canvas id="canvas" tabindex="0" oncontextmenu="event.preventDefault()"></canvas>
     <div id="touch" hidden>
+      <div id="look"><span id="look-hint">⟵ SWIPE TO LOOK ⟶</span></div>
       <div id="stick"><div id="knob"></div></div>
       <button id="fire" data-key="fire">FIRE</button>
       <button id="use" data-key="use">USE</button>
@@ -94,9 +101,12 @@
 
       // ---- touch controls: they press the same keys as a keyboard would ----
       var isTouch = window.matchMedia("(pointer: coarse)").matches || "ontouchstart" in window;
+      // look sensitivity in mouse units per finger px: the game turns 8/65536 of a
+      // circle per unit, so 10 makes 360° about 820px of swiping
+      var LOOK_GAIN = 10;
       var KEYS = {
         up: ["ArrowUp", "ArrowUp", 38], down: ["ArrowDown", "ArrowDown", 40],
-        left: ["ArrowLeft", "ArrowLeft", 37], right: ["ArrowRight", "ArrowRight", 39],
+        strafel: ["a", "KeyA", 65], strafer: ["d", "KeyD", 68],
         run: ["Shift", "ShiftLeft", 16], fire: [" ", "Space", 32], use: ["e", "KeyE", 69],
         next: ["]", "BracketRight", 221], esc: ["Escape", "Escape", 27], enter: ["Enter", "Enter", 13],
       };
@@ -140,7 +150,7 @@
           b.addEventListener("lostpointercapture", off);
         });
 
-        // stick: up/down = forward/back (and menu up/down), left/right = turn; pushed to the rim = run
+        // stick: up/down = forward/back (and menu up/down), left/right = strafe; pushed to the rim = run
         var stick = document.getElementById("stick");
         var knob = document.getElementById("knob");
         var active = null;
@@ -153,13 +163,13 @@
           knob.style.transform = "translate(" + dx + "px," + dy + "px)";
           var t = R * 0.35;
           press("up", dy < -t); press("down", dy > t);
-          press("left", dx < -t); press("right", dx > t);
+          press("strafel", dx < -t); press("strafer", dx > t);
           press("run", len > R * 0.9);
         }
         function release() {
           active = null;
           knob.style.transform = "";
-          ["up", "down", "left", "right", "run"].forEach(function (n) { press(n, false); });
+          ["up", "down", "strafel", "strafer", "run"].forEach(function (n) { press(n, false); });
         }
         stick.addEventListener("pointerdown", function (e) {
           e.preventDefault(); active = e.pointerId; capture(stick, e); move(e);
@@ -168,24 +178,79 @@
         stick.addEventListener("pointerup", release);
         stick.addEventListener("pointercancel", release);
         stick.addEventListener("lostpointercapture", release);
-      }
-      if (isTouch) setupTouch();
 
-      // Touch screens: the stick sends arrow keys, so forward/back move to the arrows
-      // (default.cfg keeps W/S for keyboards; the menus already use the arrows), and
-      // the game must not grab the mouse: pointer lock would swallow the touch controls.
+        // look: a horizontal drag turns the view smoothly, fed to the game as mouse
+        // movement (keys only turn at fixed speeds, too coarse to aim with)
+        var look = document.getElementById("look");
+        var hint = document.getElementById("look-hint");
+        var lookId = null, lastX = 0, carry = 0;
+        function mouseMove(amount) {
+          // whole units only; keep the remainder so slow, fine aiming still adds up
+          carry += amount;
+          var dx = Math.trunc(carry);
+          if (!dx) return;
+          carry -= dx;
+          // in-game SDL is in relative mouse mode (see the pointer-lock stub below),
+          // so it reads movementX and the view can turn without limit
+          var r = canvas.getBoundingClientRect();
+          var ev = new MouseEvent("mousemove", {
+            bubbles: true, cancelable: true, clientX: r.left + r.width / 2, clientY: r.top + r.height / 2, movementX: dx, movementY: 0,
+          });
+          canvas.dispatchEvent(ev);
+        }
+        look.addEventListener("pointerdown", function (e) {
+          e.preventDefault(); lookId = e.pointerId; lastX = e.clientX; capture(look, e);
+          hint.style.opacity = "0";
+        });
+        look.addEventListener("pointermove", function (e) {
+          if (e.pointerId !== lookId) return;
+          var dx = e.clientX - lastX;
+          lastX = e.clientX;
+          if (dx) mouseMove(dx * LOOK_GAIN);
+        });
+        function lookEnd(e) { if (e.pointerId === lookId) lookId = null; }
+        look.addEventListener("pointerup", lookEnd);
+        look.addEventListener("pointercancel", lookEnd);
+      }
+      if (isTouch) {
+        setupTouch();
+        // In a level the game grabs the mouse; SDL then reads mouse motion from
+        // movementX, but only while the pointer is locked. A real lock would also
+        // capture the touches, so on touch screens the lock is simulated: SDL sees a
+        // locked canvas (and the look drag can turn without limit), the browser
+        // locks nothing.
+        var fakeLock = null;
+        Object.defineProperty(Document.prototype, "pointerLockElement", {
+          configurable: true,
+          get: function () { return fakeLock; },
+        });
+        Element.prototype.requestPointerLock = function () {
+          if (fakeLock === this) return;
+          fakeLock = this;
+          document.dispatchEvent(new Event("pointerlockchange"));
+        };
+        Document.prototype.exitPointerLock = function () {
+          if (!fakeLock) return;
+          fakeLock = null;
+          document.dispatchEvent(new Event("pointerlockchange"));
+        };
+      }
+
+      // Touch screens: the stick sends arrow keys for forward/back, so those move to
+      // the arrows (default.cfg keeps W/S for keyboards; the menus already use them).
       function configFor(cfg) {
         var text = new TextDecoder().decode(cfg);
         if (isTouch) {
           text = text.replace(/^key_up\s+\d+/m, "key_up                        72")
-                     .replace(/^key_down\s+\d+/m, "key_down                      80")
-                     .replace(/^use_mouse\s+\d+/m, "use_mouse                     0");
+                     .replace(/^key_down\s+\d+/m, "key_down                      80");
         }
         return new TextEncoder().encode(text);
       }
-      // extended settings: "]" switches to the next weapon (the WPN button);
-      // on touch screens, no mouse grab (grabmouse lives here, not in default.cfg)
-      var EXTRA_CFG = "key_nextweapon                27\n" + (isTouch ? "grabmouse                     0\n" : "");
+      // extended settings: "]" switches to the next weapon (the WPN button). Touch
+      // screens: the look drag only turns (novert) and turns linearly (no mouse
+      // acceleration).
+      var EXTRA_CFG = "key_nextweapon                27\n" +
+        (isTouch ? "novert                        1\nmouse_acceleration            1.000000\n" : "");
 
       function start(files) {
         if (started) return;

@@ -18,8 +18,8 @@ export const strings = {
     en: "WASD move · ← → turn · Mouse aim · Space fire · E use · Shift run · Esc free mouse / game menu",
   },
   doomTouch: {
-    th: "จอยซ้าย เดิน/หัน (ดันสุด = วิ่ง) · FIRE ยิง · USE เปิดประตู · WPN เปลี่ยนปืน",
-    en: "Left stick move/turn (push to edge = run) · FIRE · USE doors · WPN weapon",
+    th: "ปัดจอฝั่งขวา หันกล้อง · จอยซ้าย เดิน/เดินข้าง (ดันสุด = วิ่ง) · FIRE ยิง · USE เปิดประตู · WPN เปลี่ยนปืน",
+    en: "Swipe right side to look · Left stick move/strafe (edge = run) · FIRE · USE doors · WPN weapon",
   },
 
   heroLines: [
