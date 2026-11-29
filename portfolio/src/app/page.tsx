@@ -6,6 +6,7 @@ import { Work } from "@/components/sections/Work";
 import { Certificates } from "@/components/sections/Certificates";
 import { Contact, CornerBadge, Footer } from "@/components/sections/Contact";
 import { ResumeView } from "@/components/sections/ResumeView";
+import { DoomView } from "@/components/sections/DoomView";
 
 export default function Home() {
   return (
@@ -24,6 +25,7 @@ export default function Home() {
         <Footer />
       </div>
       <ResumeView />
+      <DoomView />
       <CornerBadge />
     </>
   );
