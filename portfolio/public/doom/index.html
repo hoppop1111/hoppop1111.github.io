@@ -2,6 +2,11 @@
 <html lang="en">
   <head>
     <meta charset="utf-8" />
+    <!--
+      No network from inside the game: the site hands it its files (see below),
+      so fetch/XHR/WebSocket are all blocked here.
+    -->
+    <meta http-equiv="Content-Security-Policy" content="connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
     <title>DOOM</title>
     <!--
@@ -14,6 +19,12 @@
       so the music (OPL/AdLib synth) can play.
       doom1.wad: the freely redistributable DOOM v1.9 shareware IWAD by id Software
       (md5 f0cefca49926d00903cf57551d901abe), unmodified.
+
+      This page runs in a sandboxed iframe (DoomView.tsx: sandbox="allow-scripts
+      allow-pointer-lock"), so it has an opaque origin and cannot reach the site.
+      Instead of fetching its files (which would then be cross-origin), it asks the
+      parent page for them: it posts "doom:ready" and receives "doom:files" with
+      the wasm, the WAD and the config as ArrayBuffers.
     -->
     <style>
       html, body { margin: 0; height: 100%; background: #000; overflow: hidden; }
@@ -39,30 +50,51 @@
     <script>
       var canvas = document.getElementById("canvas");
       var loading = document.getElementById("status");
+      var started = false;
       // keep keyboard input on the game: SDL listens on the window of this frame
-      window.addEventListener("load", function () { canvas.focus(); });
       canvas.addEventListener("click", function () { canvas.focus(); });
 
-      var Module = {
-        canvas: canvas,
-        noInitialRun: true,
-        preRun: function () {
-          Module.FS.createPreloadedFile("", "doom1.wad", "doom1.wad", true, true);
-          Module.FS.createPreloadedFile("", "default.cfg", "default.cfg", true, true);
-        },
-        onRuntimeInitialized: function () {
-          loading.remove();
-          canvas.focus();
-          callMain(["-iwad", "doom1.wad", "-window", "-nogui", "-config", "default.cfg"]);
-        },
-        print: function (t) { console.log(t); },
-        printErr: function (t) { console.warn(t); },
-        setStatus: function () {},
-      };
-      window.addEventListener("error", function () {
-        if (loading.isConnected) loading.textContent = "DOOM failed to load. Reload to try again.";
-      });
+      function fail(text) {
+        if (loading.isConnected) loading.textContent = text;
+      }
+      window.addEventListener("error", function () { fail("DOOM failed to load. Reload to try again."); });
+
+      function start(files) {
+        if (started) return;
+        started = true;
+        window.Module = {
+          canvas: canvas,
+          noInitialRun: true,
+          wasmBinary: files.wasm,
+          preRun: function () {
+            Module.FS.writeFile("doom1.wad", new Uint8Array(files.wad));
+            Module.FS.writeFile("default.cfg", new Uint8Array(files.cfg));
+          },
+          onRuntimeInitialized: function () {
+            loading.remove();
+            canvas.focus();
+            callMain(["-iwad", "doom1.wad", "-window", "-nogui", "-config", "default.cfg"]);
+          },
+          print: function (t) { console.log(t); },
+          printErr: function (t) { console.warn(t); },
+          setStatus: function () {},
+        };
+        var script = document.createElement("script");
+        script.src = "websockets-doom.js";
+        document.body.appendChild(script);
+      }
+
+      if (window.parent === window) {
+        fail("Open DOOM from the site menu.");
+      } else {
+        window.addEventListener("message", function (e) {
+          // only the page that embeds this frame may hand it files
+          if (e.source !== window.parent || !e.data) return;
+          if (e.data.type === "doom:files") start(e.data);
+          else if (e.data.type === "doom:error") fail("DOOM failed to load. Reload to try again.");
+        });
+        window.parent.postMessage({ type: "doom:ready" }, "*");
+      }
     </script>
-    <script src="websockets-doom.js"></script>
   </body>
 </html>
