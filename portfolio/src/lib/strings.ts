@@ -17,7 +17,10 @@ export const strings = {
     th: "WASD เดิน · ← → หัน · เมาส์เล็ง · Space ยิง · E เปิดประตู · Shift วิ่ง · Esc ปล่อยเมาส์ / เมนูเกม",
     en: "WASD move · ← → turn · Mouse aim · Space fire · E use · Shift run · Esc free mouse / game menu",
   },
-  doomKeyboard: { th: "ต้องใช้คีย์บอร์ดในการเล่น", en: "A keyboard is needed to play" },
+  doomTouch: {
+    th: "จอยซ้าย เดิน/หัน (ดันสุด = วิ่ง) · FIRE ยิง · USE เปิดประตู · WPN เปลี่ยนปืน",
+    en: "Left stick move/turn (push to edge = run) · FIRE · USE doors · WPN weapon",
+  },
 
   heroLines: [
     { th: "ดูแลระบบ", en: "Fixing systems," },

@@ -7,7 +7,7 @@
       so fetch/XHR/WebSocket are all blocked here.
     -->
     <meta http-equiv="Content-Security-Policy" content="connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'" />
-    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover" />
     <title>DOOM</title>
     <!--
       DOOM (shareware episode) running in the browser.
@@ -42,11 +42,44 @@
         color: #b00; font: 700 20px/1.4 ui-monospace, monospace; letter-spacing: .1em;
         text-transform: uppercase; pointer-events: none; text-align: center; padding: 16px;
       }
+
+      /* touch controls (shown on touch screens only, see touch setup below) */
+      body.touch canvas { pointer-events: none; } /* stray touches must not become mouse input */
+      @media (orientation: portrait) { body.touch canvas { object-position: center top; } }
+      #touch { position: fixed; inset: 0; pointer-events: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+      #touch > * { pointer-events: auto; touch-action: none; }
+      #touch button {
+        position: absolute; border: 2px solid rgba(255,255,255,.35); background: rgba(255,255,255,.08); color: rgba(255,255,255,.8);
+        font: 700 12px/1 ui-monospace, monospace; letter-spacing: .08em; border-radius: 50%; padding: 0; touch-action: none;
+      }
+      #touch button.on { background: rgba(255,255,255,.3); }
+      #stick {
+        position: absolute; left: max(16px, env(safe-area-inset-left)); bottom: max(16px, env(safe-area-inset-bottom));
+        width: 140px; height: 140px; border-radius: 50%; border: 2px solid rgba(255,255,255,.3); background: rgba(255,255,255,.05);
+      }
+      #knob {
+        position: absolute; left: 50%; top: 50%; width: 56px; height: 56px; margin: -28px 0 0 -28px; border-radius: 50%;
+        background: rgba(255,255,255,.3); pointer-events: none;
+      }
+      #fire { right: max(16px, env(safe-area-inset-right)); bottom: max(28px, env(safe-area-inset-bottom)); width: 88px; height: 88px; border-color: rgba(255,80,80,.6) !important; }
+      #use { right: calc(max(16px, env(safe-area-inset-right)) + 100px); bottom: max(16px, env(safe-area-inset-bottom)); width: 64px; height: 64px; }
+      #next { right: calc(max(16px, env(safe-area-inset-right)) + 14px); bottom: calc(max(28px, env(safe-area-inset-bottom)) + 102px); width: 56px; height: 56px; }
+      #esc, #enter { top: max(10px, env(safe-area-inset-top)); width: 56px; height: 36px; border-radius: 8px !important; }
+      #esc { left: max(10px, env(safe-area-inset-left)); }
+      #enter { right: max(10px, env(safe-area-inset-right)); }
     </style>
   </head>
   <body>
     <div id="status">Loading DOOM…</div>
     <canvas id="canvas" tabindex="0" oncontextmenu="event.preventDefault()"></canvas>
+    <div id="touch" hidden>
+      <div id="stick"><div id="knob"></div></div>
+      <button id="fire" data-key="fire">FIRE</button>
+      <button id="use" data-key="use">USE</button>
+      <button id="next" data-key="next">WPN</button>
+      <button id="esc" data-key="esc">MENU</button>
+      <button id="enter" data-key="enter">OK</button>
+    </div>
     <script>
       var canvas = document.getElementById("canvas");
       var loading = document.getElementById("status");
@@ -59,6 +92,101 @@
       }
       window.addEventListener("error", function () { fail("DOOM failed to load. Reload to try again."); });
 
+      // ---- touch controls: they press the same keys as a keyboard would ----
+      var isTouch = window.matchMedia("(pointer: coarse)").matches || "ontouchstart" in window;
+      var KEYS = {
+        up: ["ArrowUp", "ArrowUp", 38], down: ["ArrowDown", "ArrowDown", 40],
+        left: ["ArrowLeft", "ArrowLeft", 37], right: ["ArrowRight", "ArrowRight", 39],
+        run: ["Shift", "ShiftLeft", 16], fire: [" ", "Space", 32], use: ["e", "KeyE", 69],
+        next: ["]", "BracketRight", 221], esc: ["Escape", "Escape", 27], enter: ["Enter", "Enter", 13],
+      };
+      var down = {};
+      function press(name, on) {
+        if (!!down[name] === on) return;
+        down[name] = on;
+        var k = KEYS[name];
+        var ev = new KeyboardEvent(on ? "keydown" : "keyup", { key: k[0], code: k[1], bubbles: true, cancelable: true });
+        // SDL reads the legacy keyCode, which the KeyboardEvent constructor leaves at 0
+        Object.defineProperty(ev, "keyCode", { get: function () { return k[2]; } });
+        Object.defineProperty(ev, "which", { get: function () { return k[2]; } });
+        canvas.dispatchEvent(ev);
+      }
+      function resumeAudio() {
+        // iOS only unlocks audio inside a touch-end/click handler
+        var ctx = window.Module && Module.SDL2 && Module.SDL2.audioContext;
+        if (ctx && ctx.state === "suspended") ctx.resume();
+      }
+
+      // pointer capture keeps a held button/stick pressed while the finger slides;
+      // it can be refused (e.g. while the page has pointer lock), which must not stop the key
+      function capture(el, e) {
+        try { el.setPointerCapture(e.pointerId); } catch (err) { /* keep going without capture */ }
+      }
+
+      function setupTouch() {
+        document.body.classList.add("touch");
+        var root = document.getElementById("touch");
+        root.hidden = false;
+        root.addEventListener("contextmenu", function (e) { e.preventDefault(); });
+        root.addEventListener("pointerup", resumeAudio);
+
+        root.querySelectorAll("button").forEach(function (b) {
+          var name = b.dataset.key;
+          function on(e) { e.preventDefault(); capture(b, e); b.classList.add("on"); press(name, true); }
+          function off() { b.classList.remove("on"); press(name, false); }
+          b.addEventListener("pointerdown", on);
+          b.addEventListener("pointerup", off);
+          b.addEventListener("pointercancel", off);
+          b.addEventListener("lostpointercapture", off);
+        });
+
+        // stick: up/down = forward/back (and menu up/down), left/right = turn; pushed to the rim = run
+        var stick = document.getElementById("stick");
+        var knob = document.getElementById("knob");
+        var active = null;
+        function move(e) {
+          var r = stick.getBoundingClientRect();
+          var R = r.width / 2;
+          var dx = e.clientX - (r.left + R), dy = e.clientY - (r.top + R);
+          var len = Math.hypot(dx, dy);
+          if (len > R) { dx = (dx / len) * R; dy = (dy / len) * R; }
+          knob.style.transform = "translate(" + dx + "px," + dy + "px)";
+          var t = R * 0.35;
+          press("up", dy < -t); press("down", dy > t);
+          press("left", dx < -t); press("right", dx > t);
+          press("run", len > R * 0.9);
+        }
+        function release() {
+          active = null;
+          knob.style.transform = "";
+          ["up", "down", "left", "right", "run"].forEach(function (n) { press(n, false); });
+        }
+        stick.addEventListener("pointerdown", function (e) {
+          e.preventDefault(); active = e.pointerId; capture(stick, e); move(e);
+        });
+        stick.addEventListener("pointermove", function (e) { if (e.pointerId === active) move(e); });
+        stick.addEventListener("pointerup", release);
+        stick.addEventListener("pointercancel", release);
+        stick.addEventListener("lostpointercapture", release);
+      }
+      if (isTouch) setupTouch();
+
+      // Touch screens: the stick sends arrow keys, so forward/back move to the arrows
+      // (default.cfg keeps W/S for keyboards; the menus already use the arrows), and
+      // the game must not grab the mouse: pointer lock would swallow the touch controls.
+      function configFor(cfg) {
+        var text = new TextDecoder().decode(cfg);
+        if (isTouch) {
+          text = text.replace(/^key_up\s+\d+/m, "key_up                        72")
+                     .replace(/^key_down\s+\d+/m, "key_down                      80")
+                     .replace(/^use_mouse\s+\d+/m, "use_mouse                     0");
+        }
+        return new TextEncoder().encode(text);
+      }
+      // extended settings: "]" switches to the next weapon (the WPN button);
+      // on touch screens, no mouse grab (grabmouse lives here, not in default.cfg)
+      var EXTRA_CFG = "key_nextweapon                27\n" + (isTouch ? "grabmouse                     0\n" : "");
+
       function start(files) {
         if (started) return;
         started = true;
@@ -68,12 +196,13 @@
           wasmBinary: files.wasm,
           preRun: function () {
             Module.FS.writeFile("doom1.wad", new Uint8Array(files.wad));
-            Module.FS.writeFile("default.cfg", new Uint8Array(files.cfg));
+            Module.FS.writeFile("default.cfg", configFor(files.cfg));
+            Module.FS.writeFile("extra.cfg", EXTRA_CFG);
           },
           onRuntimeInitialized: function () {
             loading.remove();
             canvas.focus();
-            callMain(["-iwad", "doom1.wad", "-window", "-nogui", "-config", "default.cfg"]);
+            callMain(["-iwad", "doom1.wad", "-window", "-nogui", "-config", "default.cfg", "-extraconfig", "extra.cfg"]);
           },
           print: function (t) { console.log(t); },
           printErr: function (t) { console.warn(t); },

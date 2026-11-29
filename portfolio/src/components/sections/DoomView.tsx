@@ -85,8 +85,9 @@ export function DoomView() {
         >
           <div className="flex items-center justify-between gap-3 border-b border-white/20 px-4 py-2 font-mono text-[11px] uppercase">
             <span className="font-bold tracking-widest">DOOM</span>
-            <span className="hidden truncate text-white/60 normal-case md:block">{t(strings.doomControls)}</span>
-            <span className="truncate text-white/60 normal-case md:hidden">{t(strings.doomKeyboard)}</span>
+            {/* by input type, not width: a phone in landscape still has no keyboard */}
+            <span className="truncate text-white/60 normal-case pointer-coarse:hidden">{t(strings.doomControls)}</span>
+            <span className="hidden truncate text-white/60 normal-case pointer-coarse:block">{t(strings.doomTouch)}</span>
             <button
               onClick={() => setOpen(false)}
               className="shrink-0 border border-white/40 px-3 py-1 transition-colors hover:bg-white hover:text-black"
